@@ -1,56 +1,322 @@
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
     function isOwner(userId) {
       return request.auth != null && request.auth.uid == userId;
     }
 
+    function isVerifiedOwner(userId) {
+      return isOwner(userId)
+        && request.auth.token.email_verified == true;
+    }
+
+    function stringBetween(value, minimum, maximum) {
+      return value is string
+        && value.size() >= minimum
+        && value.size() <= maximum;
+    }
+
+    function isCurrency(value) {
+      return value in ['USD', 'PKR', 'EUR', 'GBP', 'SAR', 'AED', 'CAD', 'AUD'];
+    }
+
+    function isNonNegativeInt(value) {
+      return value is int && value >= 0;
+    }
+
+    function isTimestampOrNull(value) {
+      return value == null || value is timestamp;
+    }
+
+    function isValidProfile(userId, data) {
+      return data.keys().hasOnly([
+          'uid', 'fullName', 'email', 'businessName', 'phone', 'address',
+          'country', 'defaultCurrency', 'dateFormat', 'themePreference',
+          'invoicePrefix', 'defaultPaymentTermsDays',
+          'defaultPaymentInstructions', 'createdAt'
+        ])
+        && data.keys().hasAll([
+          'uid', 'fullName', 'email', 'businessName', 'phone', 'address',
+          'country', 'defaultCurrency', 'dateFormat', 'themePreference',
+          'invoicePrefix', 'defaultPaymentTermsDays',
+          'defaultPaymentInstructions', 'createdAt'
+        ])
+        && data.uid == userId
+        && data.email == request.auth.token.email
+        && stringBetween(data.fullName, 2, 100)
+        && stringBetween(data.businessName, 0, 120)
+        && stringBetween(data.phone, 0, 30)
+        && stringBetween(data.address, 0, 300)
+        && stringBetween(data.country, 0, 100)
+        && isCurrency(data.defaultCurrency)
+        && data.dateFormat in [
+          'dd MMM yyyy', 'MM/dd/yyyy', 'dd/MM/yyyy', 'yyyy-MM-dd'
+        ]
+        && data.themePreference in ['light', 'dark', 'system']
+        && stringBetween(data.invoicePrefix, 1, 10)
+        && data.defaultPaymentTermsDays in [7, 14, 30, 45, 60]
+        && stringBetween(data.defaultPaymentInstructions, 0, 2000)
+        && data.createdAt is timestamp;
+    }
+
     function isValidClient(data) {
-      return data.clientName is string
-        && data.clientName.size() >= 2
-        && data.clientName.size() <= 50
-        && data.companyName is string
-        && data.companyName.size() >= 2
-        && data.companyName.size() <= 80
-        && data.email is string
-        && data.email.size() >= 5
-        && data.phone is string
-        && data.phone.size() >= 7
+      return data.keys().hasOnly([
+          'clientName', 'companyName', 'email', 'phone', 'hourlyRate',
+          'category', 'isActive', 'address', 'country', 'currency', 'notes',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasAll([
+          'clientName', 'companyName', 'email', 'phone', 'hourlyRate',
+          'category', 'isActive', 'address', 'country', 'currency', 'notes',
+          'createdAt', 'updatedAt'
+        ])
+        && stringBetween(data.clientName, 2, 50)
+        && stringBetween(data.companyName, 2, 80)
+        && stringBetween(data.email, 5, 254)
+        && data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && stringBetween(data.phone, 7, 30)
         && data.hourlyRate is number
         && data.hourlyRate > 0
         && data.hourlyRate <= 100000
-        && data.category is string
-        && data.category in ['Agency', 'Startup', 'Enterprise', 'Individual', 'Non-Profit', 'Other']
-        && data.isActive is bool;
+        && data.category in [
+          'Agency', 'Startup', 'Enterprise', 'Individual', 'Non-Profit',
+          'Other'
+        ]
+        && data.isActive is bool
+        && stringBetween(data.address, 0, 300)
+        && stringBetween(data.country, 0, 100)
+        && isCurrency(data.currency)
+        && stringBetween(data.notes, 0, 2000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasOnly([
+          'title', 'clientId', 'description', 'budgetMinor',
+          'hourlyRateMinor', 'currency', 'status', 'notes', 'startDate',
+          'deadline', 'createdAt'
+        ])
+        && data.keys().hasAll([
+          'title', 'clientId', 'description', 'budgetMinor',
+          'hourlyRateMinor', 'currency', 'status', 'notes', 'startDate',
+          'deadline', 'createdAt'
+        ])
+        && stringBetween(data.title, 2, 120)
+        && stringBetween(data.clientId, 1, 128)
+        && stringBetween(data.description, 0, 2000)
+        && isNonNegativeInt(data.budgetMinor)
+        && isNonNegativeInt(data.hourlyRateMinor)
+        && isCurrency(data.currency)
+        && data.status in [
+          'Planned', 'In Progress', 'On Hold', 'Completed', 'Cancelled'
+        ]
+        && stringBetween(data.notes, 0, 2000)
+        && isTimestampOrNull(data.startDate)
+        && isTimestampOrNull(data.deadline)
+        && (
+          data.startDate == null
+          || data.deadline == null
+          || data.deadline >= data.startDate
+        )
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTimeEntry(data) {
+      return data.keys().hasOnly([
+          'projectId', 'description', 'startAt', 'endAt', 'durationSeconds',
+          'hourlyRateMinor', 'currency', 'billable', 'invoiceId', 'createdAt'
+        ])
+        && data.keys().hasAll([
+          'projectId', 'description', 'startAt', 'endAt', 'durationSeconds',
+          'hourlyRateMinor', 'currency', 'billable', 'invoiceId', 'createdAt'
+        ])
+        && stringBetween(data.projectId, 1, 128)
+        && stringBetween(data.description, 1, 500)
+        && data.startAt is timestamp
+        && data.endAt is timestamp
+        && data.endAt > data.startAt
+        && data.durationSeconds is int
+        && data.durationSeconds > 0
+        && data.durationSeconds <= 2678400
+        && isNonNegativeInt(data.hourlyRateMinor)
+        && isCurrency(data.currency)
+        && data.billable is bool
+        && (data.invoiceId == null || stringBetween(data.invoiceId, 1, 128))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidInvoice(data) {
+      return data.keys().hasOnly([
+          'number', 'clientId', 'projectId', 'clientSnapshot',
+          'freelancerSnapshot', 'currency', 'items', 'subtotalMinor',
+          'taxPercent', 'discountMinor', 'totalMinor', 'amountPaidMinor',
+          'issueDate', 'dueDate', 'status', 'notes', 'paymentInstructions',
+          'timeEntryIds', 'createdAt'
+        ])
+        && data.keys().hasAll([
+          'number', 'clientId', 'projectId', 'clientSnapshot',
+          'freelancerSnapshot', 'currency', 'items', 'subtotalMinor',
+          'taxPercent', 'discountMinor', 'totalMinor', 'amountPaidMinor',
+          'issueDate', 'dueDate', 'status', 'notes', 'paymentInstructions',
+          'timeEntryIds', 'createdAt'
+        ])
+        && stringBetween(data.number, 3, 40)
+        && stringBetween(data.clientId, 1, 128)
+        && (data.projectId == null || stringBetween(data.projectId, 1, 128))
+        && data.clientSnapshot is map
+        && data.clientSnapshot.size() <= 20
+        && data.freelancerSnapshot is map
+        && data.freelancerSnapshot.size() <= 20
+        && isCurrency(data.currency)
+        && data.items is list
+        && data.items.size() >= 1
+        && data.items.size() <= 100
+        && isNonNegativeInt(data.subtotalMinor)
+        && data.taxPercent is number
+        && data.taxPercent >= 0
+        && data.taxPercent <= 100
+        && isNonNegativeInt(data.discountMinor)
+        && isNonNegativeInt(data.totalMinor)
+        && isNonNegativeInt(data.amountPaidMinor)
+        && data.amountPaidMinor <= data.totalMinor
+        && data.totalMinor <= data.subtotalMinor
+          + math.ceil(data.subtotalMinor * data.taxPercent / 100)
+        && data.issueDate is timestamp
+        && data.dueDate is timestamp
+        && data.dueDate >= data.issueDate
+        && data.status in [
+          'Draft', 'Sent', 'Partially Paid', 'Paid', 'Overdue'
+        ]
+        && stringBetween(data.notes, 0, 2000)
+        && stringBetween(data.paymentInstructions, 0, 2000)
+        && data.timeEntryIds is list
+        && data.timeEntryIds.size() <= 250
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasOnly([
+          'invoiceId', 'clientId', 'amountMinor', 'currency', 'paidAt',
+          'method', 'reference', 'notes', 'createdAt'
+        ])
+        && data.keys().hasAll([
+          'invoiceId', 'clientId', 'amountMinor', 'currency', 'paidAt',
+          'method', 'reference', 'notes', 'createdAt'
+        ])
+        && stringBetween(data.invoiceId, 1, 128)
+        && stringBetween(data.clientId, 1, 128)
+        && data.amountMinor is int
+        && data.amountMinor > 0
+        && isCurrency(data.currency)
+        && data.paidAt is timestamp
+        && stringBetween(data.method, 1, 50)
+        && stringBetween(data.reference, 0, 500)
+        && stringBetween(data.notes, 0, 500)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidActiveTimer(data) {
+      return data.keys().hasOnly([
+          'projectId', 'description', 'startedAt', 'hourlyRateMinor',
+          'currency', 'billable', 'accumulatedSeconds', 'isPaused', 'pausedAt'
+        ])
+        && data.keys().hasAll([
+          'projectId', 'description', 'startedAt', 'hourlyRateMinor',
+          'currency', 'billable', 'accumulatedSeconds', 'isPaused', 'pausedAt'
+        ])
+        && stringBetween(data.projectId, 1, 128)
+        && stringBetween(data.description, 0, 500)
+        && data.startedAt is timestamp
+        && isNonNegativeInt(data.hourlyRateMinor)
+        && isCurrency(data.currency)
+        && data.billable is bool
+        && isNonNegativeInt(data.accumulatedSeconds)
+        && data.isPaused is bool
+        && isTimestampOrNull(data.pausedAt);
     }
 
     match /users/{userId} {
-      allow read, write: if isOwner(userId);
+      // Profile creation is allowed before verification so registration and
+      // interrupted-registration repair can complete. Domain data below
+      // requires a verified email.
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId)
+        && isValidProfile(userId, request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidProfile(userId, request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if false;
 
       match /clients/{clientId} {
-        allow read, delete: if isOwner(userId);
-        allow create: if isOwner(userId) && isValidClient(request.resource.data);
-        allow update: if isOwner(userId) && isValidClient(request.resource.data);
+        allow read, delete: if isVerifiedOwner(userId);
+        allow create: if isVerifiedOwner(userId)
+          && isValidClient(request.resource.data)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidClient(request.resource.data)
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.updatedAt == request.time;
       }
 
       match /projects/{projectId} {
-        allow read, write: if isOwner(userId);
+        allow read, delete: if isVerifiedOwner(userId);
+        allow create: if isVerifiedOwner(userId)
+          && isValidProject(request.resource.data)
+          && request.resource.data.createdAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidProject(request.resource.data)
+          && request.resource.data.createdAt == resource.data.createdAt;
       }
 
       match /timeEntries/{entryId} {
-        allow read, write: if isOwner(userId);
+        allow read, delete: if isVerifiedOwner(userId);
+        allow create: if isVerifiedOwner(userId)
+          && isValidTimeEntry(request.resource.data)
+          && request.resource.data.createdAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidTimeEntry(request.resource.data)
+          && request.resource.data.createdAt == resource.data.createdAt;
       }
 
       match /invoices/{invoiceId} {
-        allow read, write: if isOwner(userId);
+        allow read: if isVerifiedOwner(userId);
+        allow create: if isVerifiedOwner(userId)
+          && isValidInvoice(request.resource.data)
+          && request.resource.data.amountPaidMinor == 0
+          && request.resource.data.createdAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidInvoice(request.resource.data)
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.number == resource.data.number
+          && request.resource.data.clientId == resource.data.clientId;
+        allow delete: if isVerifiedOwner(userId)
+          && resource.data.status == 'Draft';
       }
 
       match /payments/{paymentId} {
-        allow read, write: if isOwner(userId);
+        allow read: if isVerifiedOwner(userId);
+        allow create: if isVerifiedOwner(userId)
+          && isValidPayment(request.resource.data)
+          && request.resource.data.createdAt == request.time;
+        // Payments are an immutable ledger in the current app.
+        allow update, delete: if false;
       }
 
-      match /meta/{docId} {
-        allow read, write: if isOwner(userId);
+      match /meta/activeTimer {
+        allow read, delete: if isVerifiedOwner(userId);
+        allow create, update: if isVerifiedOwner(userId)
+          && isValidActiveTimer(request.resource.data);
+      }
+
+      match /meta/counters {
+        allow read: if isVerifiedOwner(userId);
+        allow create, update: if isVerifiedOwner(userId)
+          && request.resource.data.size() <= 20;
+        allow delete: if false;
       }
     }
   }

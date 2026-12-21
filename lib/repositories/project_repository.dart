@@ -42,6 +42,25 @@ class ProjectRepository {
   }
 
   Future<void> deleteProject(String projectId) async {
+    // Firestore does not enforce foreign keys. Block deletion while related
+    // records exist so time entries, invoices, and an active timer are not
+    // left pointing at a missing project.
+    final relatedChecks = await Future.wait([
+      _fs.timeEntries.where('projectId', isEqualTo: projectId).limit(1).get(),
+      _fs.invoices.where('projectId', isEqualTo: projectId).limit(1).get(),
+    ]);
+    final activeTimer = await _fs.activeTimerRef.get();
+    final timerUsesProject =
+        activeTimer.exists && activeTimer.data()?['projectId'] == projectId;
+
+    if (timerUsesProject ||
+        relatedChecks.any((snap) => snap.docs.isNotEmpty)) {
+      throw StateError(
+        'This project has time entries, invoices, or an active timer and '
+        'cannot be deleted. Mark it Cancelled or Completed instead to keep '
+        'historical records.',
+      );
+    }
     await _fs.projects.doc(projectId).delete();
   }
 }

@@ -95,6 +95,21 @@ class ClientRepository {
 
   Future<void> deleteClient(String clientId) async {
     try {
+      // Firestore does not enforce foreign keys. Block deletion while
+      // related records exist so projects, invoices, and payments are not
+      // left pointing at a missing client. The user can deactivate the
+      // client instead when historical records must be retained.
+      final relatedChecks = await Future.wait([
+        _fs.projects.where('clientId', isEqualTo: clientId).limit(1).get(),
+        _fs.invoices.where('clientId', isEqualTo: clientId).limit(1).get(),
+        _fs.payments.where('clientId', isEqualTo: clientId).limit(1).get(),
+      ]);
+      if (relatedChecks.any((snap) => snap.docs.isNotEmpty)) {
+        throw const ClientRepositoryException(
+          'This client has projects, invoices, or payments and cannot be '
+          'deleted. Deactivate the client instead to keep historical records.',
+        );
+      }
       await _fs.clients.doc(clientId).delete();
     } catch (e) {
       throw _mapError(e);

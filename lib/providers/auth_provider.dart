@@ -24,40 +24,80 @@ class AppAuthProvider extends ChangeNotifier {
   User? _user;
   UserModel? _profile;
   bool _initializing = true;
+  String? _profileError;
+  String? _ensuringProfileForUid;
   ThemeMode _themeMode = ThemeMode.light;
 
   User? get user => _user;
   UserModel? get profile => _profile;
+  String? get profileError => _profileError;
   bool get initializing => _initializing;
   bool get isAuthenticated => _user != null;
   bool get isEmailVerified => _user?.emailVerified ?? false;
   ThemeMode get themeMode => _themeMode;
 
   Future<void> _init() async {
-    final prefs = await SharedPreferences.getInstance();
-    final savedTheme = prefs.getString('themePreference');
-    if (savedTheme != null) {
-      _themeMode = _parseThemeMode(savedTheme);
-      notifyListeners();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedTheme = prefs.getString('themePreference');
+      if (savedTheme != null) {
+        _themeMode = _parseThemeMode(savedTheme);
+        notifyListeners();
+      }
+    } catch (_) {
+      // A local preference failure must not block authentication.
     }
 
-    _authSub = _auth.userChanges.listen((user) {
-      _user = user;
-      _initializing = false;
-      _profileSub?.cancel();
-      if (user != null) {
-        _profileSub = _fs.watchProfile().listen((profile) {
-          _profile = profile;
-          if (profile != null) {
-            _applyThemePreference(profile.themePreference, saveLocal: true);
-          }
-          notifyListeners();
-        });
-      } else {
-        _profile = null;
-      }
+    _authSub = _auth.userChanges.listen(
+      (user) {
+        _user = user;
+        _initializing = false;
+        _profileError = null;
+        _profileSub?.cancel();
+        if (user != null) {
+          _profileSub = _fs.watchProfile().listen(
+            (profile) {
+              _profile = profile;
+              if (profile != null) {
+                _profileError = null;
+                _applyThemePreference(
+                  profile.themePreference,
+                  saveLocal: true,
+                );
+              } else {
+                _ensureProfile(user.uid);
+              }
+              notifyListeners();
+            },
+            onError: (Object error) {
+              _profileError = error.toString();
+              notifyListeners();
+            },
+          );
+        } else {
+          _profile = null;
+          _ensuringProfileForUid = null;
+        }
+        notifyListeners();
+      },
+      onError: (Object error) {
+        _initializing = false;
+        _profileError = error.toString();
+        notifyListeners();
+      },
+    );
+  }
+
+  Future<void> _ensureProfile(String uid) async {
+    if (_ensuringProfileForUid == uid) return;
+    _ensuringProfileForUid = uid;
+    try {
+      await _fs.ensureProfile();
+    } catch (error) {
+      _ensuringProfileForUid = null;
+      _profileError = error.toString();
       notifyListeners();
-    });
+    }
   }
 
   ThemeMode _parseThemeMode(String pref) {
