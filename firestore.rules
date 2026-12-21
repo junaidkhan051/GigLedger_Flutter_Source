@@ -1,0 +1,57 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function isValidClient(data) {
+      return data.clientName is string
+        && data.clientName.size() >= 2
+        && data.clientName.size() <= 50
+        && data.companyName is string
+        && data.companyName.size() >= 2
+        && data.companyName.size() <= 80
+        && data.email is string
+        && data.email.size() >= 5
+        && data.phone is string
+        && data.phone.size() >= 7
+        && data.hourlyRate is number
+        && data.hourlyRate > 0
+        && data.hourlyRate <= 100000
+        && data.category is string
+        && data.category in ['Agency', 'Startup', 'Enterprise', 'Individual', 'Non-Profit', 'Other']
+        && data.isActive is bool;
+    }
+
+    match /users/{userId} {
+      allow read, write: if isOwner(userId);
+
+      match /clients/{clientId} {
+        allow read, delete: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidClient(request.resource.data);
+        allow update: if isOwner(userId) && isValidClient(request.resource.data);
+      }
+
+      match /projects/{projectId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      match /timeEntries/{entryId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      match /invoices/{invoiceId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      match /payments/{paymentId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      match /meta/{docId} {
+        allow read, write: if isOwner(userId);
+      }
+    }
+  }
+}

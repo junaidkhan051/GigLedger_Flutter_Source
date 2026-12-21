@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "772206238989",
+    "project_id": "earn-jk",
+    "storage_bucket": "earn-jk.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:772206238989:android:0089ec330349fe5a61e444",
+        "android_client_info": {
+          "package_name": "com.example.gigledger"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC-zdww5jMnSR6vyU1DM6YiDUXkOycRXgg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
