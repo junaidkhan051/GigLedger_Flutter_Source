@@ -68,6 +68,31 @@ class FirestoreService {
     return UserModel.fromMap(uid, data);
   }
 
+  /// Repairs accounts whose Auth user exists but whose Firestore profile was
+  /// never created (for example, registration was interrupted).
+  Future<void> ensureProfile() async {
+    final snap = await userRef.get();
+    if (snap.exists) return;
+
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw StateError('You must be signed in to perform this action.');
+    }
+
+    final email = user.email?.trim() ?? '';
+    final displayName = user.displayName?.trim() ?? '';
+    final emailName = email.contains('@')
+        ? email.split('@').first.trim()
+        : '';
+    final fallbackName = emailName.length >= 2 ? emailName : 'GigLedger User';
+    final profile = UserModel(
+      uid: user.uid,
+      fullName: displayName.length >= 2 ? displayName : fallbackName,
+      email: email,
+    );
+    await userRef.set(profile.toMap());
+  }
+
   Future<void> updateProfile(Map<String, dynamic> values) async {
     await userRef.set(values, SetOptions(merge: true));
     if (values.containsKey('fullName') && _auth.currentUser != null) {

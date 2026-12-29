@@ -42,8 +42,6 @@ class AuthService {
     }
 
     final trimmedName = fullName.trim();
-    await user.updateDisplayName(trimmedName);
-
     final profile = UserModel(
       uid: user.uid,
       fullName: trimmedName,
@@ -55,12 +53,31 @@ class AuthService {
       defaultCurrency: defaultCurrency,
     );
 
-    await _firestore.collection('users').doc(user.uid).set(profile.toMap());
+    try {
+      await user.updateDisplayName(trimmedName);
+      await _firestore.collection('users').doc(user.uid).set(profile.toMap());
+    } catch (error) {
+      // Registration spans Auth and Firestore, so roll the Auth account back
+      // if the profile cannot be created. Otherwise the email is left in a
+      // half-registered state and cannot be used to register again.
+      try {
+        await user.delete();
+      } catch (_) {
+        await _auth.signOut();
+        throw StateError(
+          'Account setup could not be completed. Sign in to finish creating '
+          'your profile, or contact support if the problem continues. '
+          'Original error: $error',
+        );
+      }
+      rethrow;
+    }
+
     try {
       await user.sendEmailVerification();
     } catch (_) {
       // Verification email delivery may fail in restricted environments;
-      // user can resend from the verification banner/screen.
+      // user can resend from the verification screen.
     }
     return credential;
   }
