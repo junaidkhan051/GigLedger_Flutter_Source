@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Security reporting guidance
+    url: https://github.com/junaidkhan051/GigLedger_Flutter_Source/blob/master/SECURITY.md
+    about: Read this before reporting authentication, Firestore rules, cross-user data, or secret-exposure issues.
+  - name: Firebase setup guide
+    url: https://github.com/junaidkhan051/GigLedger_Flutter_Source/blob/master/docs/FIREBASE_SETUP.md
+    about: Check Firebase Authentication, Firestore rules/index deployment, and troubleshooting first.
